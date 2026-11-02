@@ -165,9 +165,22 @@ window.I18N=(function(){
   /* 修改内容：外部补充字串（assets/i18n-ui.js），同名覆写 */
   (function(){var EX=window.I18N_EXTRA||{};for(var l in EX){if(!S[l])S[l]={};for(var k in EX[l])S[l][k]=EX[l][k];}})();
 
+  /* 修改内容：切換器改為「語言」；每種語言對應一個預設國家（內容／假日／App Store 商店仍依國家） */
+  var LANGS={
+    "zh-TW":{name:"繁體中文",region:"TW"},
+    "zh-CN":{name:"简体中文",region:"CN"},
+    ja:{name:"日本語",region:"JP"},
+    en:{name:"English",region:"US"},
+    fr:{name:"Français",region:"FR"},
+    es:{name:"Español",region:"ES"},
+    de:{name:"Deutsch",region:"DE"}
+  };
+  function langKey(l){return l==="zh-HK"?"zh-TW":l}
   function detect(){
     var q=new URLSearchParams(location.search).get("region");
     if(q&&REGIONS[q.toUpperCase()]) return q.toUpperCase();
+    var ql=new URLSearchParams(location.search).get("lang");            /* 修改内容：?lang= */
+    if(ql&&LANGS[ql]) return LANGS[ql].region;
     try{var s=localStorage.getItem("sc_region");if(s&&REGIONS[s])return s}catch(e){}
     try{var tz=Intl.DateTimeFormat().resolvedOptions().timeZone;if(TZ[tz])return TZ[tz];if(/^America\//.test(tz))return "US"}catch(e){}
     var l=(navigator.language||"").toLowerCase();
@@ -176,6 +189,8 @@ window.I18N=(function(){
     return "TW";
   }
   var region=detect(),lang=REGIONS[region].lang,D=S[lang];
+  /* 修改内容：使用者在切換器選過語言 → 以語言為準（與偵測到的國家語言不同時改用該語言的預設國家） */
+  try{var SL=localStorage.getItem("sc_lang");if(SL&&LANGS[SL]&&langKey(lang)!==SL){region=LANGS[SL].region;lang=REGIONS[region].lang;D=S[lang];}}catch(e){}
   /* 修改内容：App Store 依國家／地區對應商店；語言由該商店自動決定 */
   var STORE={TW:"tw",HK:"hk",CN:"cn",JP:"jp",US:"us",FR:"fr",ES:"es",DE:"de"};
   var APP_ID="id6743923504";
@@ -203,24 +218,33 @@ window.I18N=(function(){
       if(!P) return;
       el.innerHTML=P[lang]||P.en||P["zh-TW"]||"";
     });
+    /* 修改内容：右上切換器改為語言（🌐 + 語言原生名稱） */
     root.querySelectorAll("[data-region-switch]").forEach(function(box){
       if(box.querySelector("select")) return;
-      var sel=document.createElement("select");sel.className="rsel";sel.setAttribute("aria-label",t("region"));
-      Object.keys(REGIONS).forEach(function(c){
-        var o=document.createElement("option");o.value=c;o.textContent=REGIONS[c].flag+" "+REGIONS[c].name;o.selected=c===region;sel.appendChild(o);
+      var sel=document.createElement("select");sel.className="rsel";sel.setAttribute("aria-label","Language");
+      Object.keys(LANGS).forEach(function(l){
+        var o=document.createElement("option");o.value=l;o.textContent="🌐 "+LANGS[l].name;o.selected=l===langKey(lang);sel.appendChild(o);
       });
-      sel.addEventListener("change",function(){set(sel.value)});
+      sel.addEventListener("change",function(){setLang(sel.value)});
       box.appendChild(sel);
     });
   }
+  /* 修改内容：選語言 → 記住語言並改用該語言的預設國家 */
+  function setLang(l){
+    if(!LANGS[l])return;
+    try{localStorage.setItem("sc_lang",l);localStorage.setItem("sc_region",LANGS[l].region)}catch(e){}
+    var u=new URL(location.href);u.searchParams.delete("region");u.searchParams.delete("lang");
+    history.replaceState(null,"",u.pathname+u.search+u.hash);
+    location.reload();
+  }
   function set(c){
     if(!REGIONS[c])return;
-    try{localStorage.setItem("sc_region",c)}catch(e){}
+    try{localStorage.setItem("sc_region",c);localStorage.removeItem("sc_lang")}catch(e){}
     var u=new URL(location.href);u.searchParams.delete("region");
     history.replaceState(null,"",u.pathname+u.search+u.hash);
     location.reload();
   }
-  return {REGIONS:REGIONS,region:region,lang:lang,t:t,country:country,apply:apply,set:set,appStore:appStore,APP_STORE:appStore()};
+  return {REGIONS:REGIONS,region:region,lang:lang,t:t,country:country,apply:apply,set:set,setLang:setLang,LANGS:LANGS,appStore:appStore,APP_STORE:appStore()};
 })();
 
 /* 修改内容：每个载入 i18n.js 的页面自动套用字串（index 由 home.js 另外呼叫一次，重复套用无害） */
