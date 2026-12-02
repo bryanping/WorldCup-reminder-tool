@@ -53,7 +53,7 @@ body{display:flex;align-items:center;justify-content:center;min-height:100vh;pad
 </div>
 <script>
 (function(){
-  // 解析 /invite/{code}、/friend/{code}、/event/{id}?creatorId=、/group/{groupId}
+  // 解析 /invite/{code}、/friend/{code}、/event/{id}?creatorId=、/group/{groupId}、/form/{listingId}
   var parts=location.pathname.split('/').filter(Boolean);
   var kind=parts[0]||'', code=parts[1]||'';
   var deep='';
@@ -67,6 +67,11 @@ body{display:flex;align-items:center;justify-content:center;min-height:100vh;pad
     document.getElementById('ic').textContent='👥';
     document.getElementById('h1').textContent='有人邀請你加入社群';
     document.getElementById('p').textContent='在 Secalender App 中開啟即可加入。';}
+  // 修改內容：分享方案填寫 /form/{listingId}
+  else if(kind==='form'&&code){deep='secalender://form/'+encodeURIComponent(code);
+    document.getElementById('ic').textContent='📝';
+    document.getElementById('h1').textContent='有人請你填寫一份表單';
+    document.getElementById('p').textContent='在 Secalender App 中開啟即可填寫，送出後會回傳給對方。';}
   else{
     document.getElementById('ic').textContent='🔍';
     document.getElementById('h1').textContent='找不到頁面';

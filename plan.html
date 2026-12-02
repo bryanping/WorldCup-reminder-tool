@@ -89,19 +89,22 @@
 
   function render(data){
     var title=data.title||'時間安排';
+    var isTpl=data.kind==='template';   // 修改内容：整份行程模板分享
     document.title=title+' · Secalender';
-    head.innerHTML='<div class="badge">待成員確認</div>'+
+    head.innerHTML='<div class="badge">'+(isTpl?'行程模板 · '+(data.days||1)+' 天':'待成員確認')+'</div>'+
       '<h1 class="display" style="font-size:2rem">'+esc(title)+'</h1>'+
-      (data.creatorName?'<p class="by">由 '+esc(data.creatorName)+' 發起</p>':'');
+      (data.destination?'<p class="by">'+esc(data.destination)+'</p>':'')+
+      (data.creatorName?'<p class="by">由 '+esc(data.creatorName)+(isTpl?' 分享':' 發起')+'</p>':'');
 
     var items=data.items||[],
         timed=items.filter(function(i){return i.startAt}).sort(function(a,b){return a.startAt.seconds-b.startAt.seconds}),
         untimed=items.filter(function(i){return !i.startAt}),
-        html='', last='', list=[];
+        html='', last='', list=[],
+        firstDay=timed.length?new Date(timed[0].startAt.toDate().toDateString()):null;
 
     timed.forEach(function(it){
       var s=it.startAt.toDate(), e=it.endAt?it.endAt.toDate():new Date(s.getTime()+(it.durationMin||60)*60000),
-          day=fmtDay(s);
+          day=isTpl&&firstDay?('第 '+(Math.round((new Date(s.toDateString())-firstDay)/86400000)+1)+' 天'):fmtDay(s);
       list.push({start:s,end:e,title:it.title||'',loc:it.location||'',note:it.notes||''});
       if(day!==last){html+='<div class="daybar">'+day+'</div>';last=day}
       html+='<div class="item"><div class="t">'+fmtT(s)+'<small>'+fmtT(e)+'</small></div><div>'+
@@ -119,6 +122,23 @@
     }
     app.innerHTML=html||'<div class="state">這份安排沒有內容</div>';
 
+    if(isTpl){
+      // 修改内容：模板 — 不下載固定日期的 .ics；在 App 開啟可存到我的模板、選出發日後加入行事曆
+      var wrap=document.getElementById('addwrap');
+      wrap.hidden=false;
+      wrap.querySelector('h3').textContent='存到你的行程模板';
+      wrap.querySelector('p').textContent='在 Secalender App 開啟，可存到「我的模板」，或選擇出發日期後加入行事曆。';
+      document.getElementById('btnIcs').hidden=true;
+      var b=document.getElementById('btnApp');
+      b.textContent='在 App 開啟';
+      b.classList.remove('quiet');
+      document.getElementById('cnt').textContent=items.length;
+      b.addEventListener('click',function(){
+        location.href='secalender://plan/'+encodeURIComponent(id);
+        setTimeout(function(){toast('若沒有反應，表示尚未安裝 App')},1200);
+      });
+      return;
+    }
     if(list.length){
       document.getElementById('addwrap').hidden=false;
       document.getElementById('cnt').textContent=list.length;

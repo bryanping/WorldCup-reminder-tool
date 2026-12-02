@@ -8,7 +8,8 @@
           "/invite/*",
           "/friend/*",
           "/event/*",
-          "/group/*"
+          "/group/*",
+          "/form/*"
         ]
       }
     ]
