@@ -24,7 +24,7 @@ a:hover{text-decoration:underline}
   backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
   border-bottom:1px solid rgba(0,0,0,.08)}
 .nav .in{max-width:1024px;margin:0 auto;height:100%;padding:0 22px;display:flex;align-items:center;gap:26px}
-.nav a{color:var(--tx);font-size:.8rem;opacity:.85;text-decoration:none;transition:opacity .2s}
+.nav a{color:var(--tx);font-size:.8rem;opacity:.85;text-decoration:none;transition:opacity .2s;white-space:nowrap}
 .nav a:hover{opacity:1;text-decoration:none}
 .nav .brand{font-size:.95rem;font-weight:600;opacity:1;letter-spacing:-.01em}
 .nav .sp{flex:1}
@@ -170,6 +170,9 @@ details.qa p{margin-top:10px;font-size:.92rem}
 .foot .row a:last-child:after{content:""}
 
 @media (max-width:640px){
+  /* 手機：導覽列只留品牌與「取得 App」；其餘連結在頁尾都有（原本會被擠成一字一行） */
+  .nav .in{padding:0 16px;gap:12px}
+  .nav a:not(.brand):not(.btn){display:none}
   .band{padding:60px 20px}
   .tile{padding:28px 24px}
   .item{grid-template-columns:64px 1fr;gap:12px}
