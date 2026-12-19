@@ -13,8 +13,8 @@
   var NAME_KEY='secalender.invite.name';
   var STORE='https://apps.apple.com/tw/app/secalender/id6743923504';
   var LABEL={going:'參加',maybe:'可能',declined:'不參加'};
-  // 網頁登入可用的方式。Apple 需先在 Apple Developer 建 Services ID 並於 Firebase Console 的 Apple 登入設定完成，再加入 'apple'。
-  var LOGIN_PROVIDERS=['google'];
+  // Apple 為主要登入；正式環境需配置與 iOS App 關聯的 Services ID 及 Firebase Apple provider。
+  var LOGIN_PROVIDERS=['apple','google'];
   var PROVIDER_LABEL={google:'使用 Google 登入',apple:'使用 Apple 登入'};
 
   function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
@@ -25,24 +25,17 @@
       '<div class="actions"><a class="btn quiet" href="'+STORE+'">取得 Secalender</a><a class="btn quiet" href="/">前往官網</a></div>';
   }
 
-  if(typeof firebase==='undefined'){fail('連線失敗，請檢查網路後重新整理。');return}
   var params=new URLSearchParams(location.search);
   var code=params.get('code');
   if(!code||!/^[A-Za-z0-9_-]{4,64}$/.test(code)){fail('連結無效：缺少邀請碼');return}
   var deep='secalender://invite/'+encodeURIComponent(code);
+  var calendarUrl='https://s.secalender.com/invite-calendar/'+encodeURIComponent(code)+'.ics';
   var TOKEN_KEY='secalender.invite.token.'+code;
 
   var isLocal=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var useEmu=isLocal&&params.get('emu')==='1';
   var cfg=window.FB_CONFIG;
   if(useEmu){cfg=Object.assign({},cfg,{projectId:'demo-secalender'})}
-  firebase.initializeApp(cfg);
-  var db=firebase.firestore(), auth=firebase.auth();
-  if(useEmu){
-    db.useEmulator('127.0.0.1',8080);
-    auth.useEmulator('http://127.0.0.1:9099');
-  }
-
   var inWeChat=/MicroMessenger|QQ\/|QQBrowser.*MQQBrowser|Weibo/i.test(navigator.userAgent||'');
   // iPadOS 桌面版 UA 是 Macintosh，但有觸控點
   var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(/Macintosh/i.test(navigator.userAgent||'')&&navigator.maxTouchPoints>1);
@@ -70,11 +63,27 @@
     return deep;
   }
 
-  // 單一按鈕：先試著開 App；一段時間後頁面仍在前景＝沒裝 → 轉到 App Store
-  // （同網域連結不會觸發通用連結，所以用自訂 scheme；微信等內嵌瀏覽器擋 scheme，只能提示改用瀏覽器開）
+  // 把操作保留在網址中：聊天 App 交給 Safari 時，新的瀏覽器才能接續操作。
+  function appActionHint(action){
+    return '請點右上角選單 → 在瀏覽器中開啟。換到瀏覽器後會接續'+
+      (action==='download'?'前往 App Store 下載。':'開啟 App；未開啟時會前往 App Store。');
+  }
+  function rememberAppAction(action){
+    resumeAction=action;
+    var url=new URL(location.href);
+    url.searchParams.set('appAction',action);
+    history.replaceState(null,'',url.href);
+    var hint=document.getElementById('appOpenHint');
+    if(hint){
+      hint.hidden=false;
+      hint.textContent=appActionHint(action);
+    }
+  }
+
+  // 先試著開 App；未離開頁面時轉到 App Store，另保留可直接點選的下載連結。
   var opening=false;
   function openApp(){
-    if(inWeChat){say('請點右上角 ··· → 在瀏覽器中開啟');return}
+    if(embedded){rememberAppAction('open');return}
     if(!isIOS){location.href=STORE;return}
     if(opening)return;
     opening=true;
@@ -84,7 +93,6 @@
     // 只看頁面是否真的離開前景（不聽 blur：沒裝 App 時 Safari 的錯誤提示也可能讓視窗失焦，會誤判成已開啟）
     document.addEventListener('visibilitychange',mark);
     window.addEventListener('pagehide',gone);
-    location.href=deepLink();
     setTimeout(function(){
       document.removeEventListener('visibilitychange',mark);
       window.removeEventListener('pagehide',gone);
@@ -94,9 +102,33 @@
         location.href=STORE;
       }
     },2500);
+    try{location.href=deepLink()}catch(e){location.href=STORE}
   }
   var browserTz=(Intl.DateTimeFormat().resolvedOptions().timeZone)||'';
   var invite=null, me=null, mine=null, saving=false, unsubInvite=null, unsubMine=null;
+  var resumeAction=params.get('appAction');
+
+  function resumeAppAction(){
+    if(embedded||(resumeAction!=='open'&&resumeAction!=='download'))return;
+    var action=resumeAction;
+    resumeAction=null;
+    var url=new URL(location.href);
+    url.searchParams.delete('appAction');
+    history.replaceState(null,'',url.href);
+    if(action==='download')location.href=STORE;
+    else openApp();
+    return action;
+  }
+
+  // 下載／開啟的接續不能依賴 Firebase 連線或邀請是否已過期。
+  if(resumeAppAction()==='download')return;
+  if(typeof firebase==='undefined'){fail('連線失敗，請檢查網路後重新整理。');return}
+  firebase.initializeApp(cfg);
+  var db=firebase.firestore(), auth=firebase.auth();
+  if(useEmu){
+    db.useEmulator('127.0.0.1',8080);
+    auth.useEmulator('http://127.0.0.1:9099');
+  }
   var ref=db.collection('event_invites').doc(code);
 
   // 邀請文件只允許登入者讀取 → 先匿名登入再訂閱
@@ -150,7 +182,7 @@
   function render(){
     if(!invite)return;
     var exp=toDate(invite.expiresAt);
-    var off=invite.isActive!==true||(exp&&exp<new Date());
+    var off=invite.isActive!==true||!exp||!Number.isFinite(exp.getTime())||exp<=new Date();
     var title=invite.eventTitle||'活動邀請';
     var w=when();
     document.title=title+' · Secalender';
@@ -160,7 +192,7 @@
       '<h1 class="display" style="font-size:2rem">'+esc(title)+'</h1>'+
       (invite.creatorName?'<p class="by">'+esc(invite.creatorName)+' 邀請你</p>':'');
 
-    var html='<div class="wx'+(inWeChat?' on':'')+'">在微信內可以直接回覆；要開啟 App 請點右上角 ··· → 在瀏覽器中開啟。</div>';
+    var html='<div class="wx'+(inWeChat?' on':'')+'">在微信內可以直接回覆；要開啟或下載 App，請先點下方對應按鈕，再依提示到瀏覽器接續。</div>';
     if(w||invite.location){
       html+='<div class="facts">';
       if(w)html+='<div class="fact"><span class="ic">🗓</span><div><b>'+esc(w.main)+'</b>'+(w.sub?'<small>'+esc(w.sub)+'</small>':'')+'</div></div>';
@@ -194,19 +226,34 @@
              :'<p class="hint">不用安裝 App 就能回覆；同一個瀏覽器回來可以修改。</p>');
       // 已有帳號 → 登入後回覆直接記在帳號上（內嵌瀏覽器不支援登入視窗）
       if(!acct&&!claimed&&!embedded&&LOGIN_PROVIDERS.length){
-        html+='<div class="acct"><span>已有 Secalender 帳號？</span>'+LOGIN_PROVIDERS.map(function(k){
-          return '<button type="button" class="btn quiet sm" data-login="'+k+'"'+(signingIn?' disabled':'')+'>'+PROVIDER_LABEL[k]+'</button>';
-        }).join('')+'</div>';
+        html+='<div class="acct"><span>已有 Secalender 帳號？</span><div class="acct-options">'+LOGIN_PROVIDERS.map(function(k){
+          return '<button type="button" class="btn '+(k==='apple'?'apple':'quiet')+' sm" data-login="'+k+'"'+(signingIn?' disabled':'')+'>'+PROVIDER_LABEL[k]+'</button>';
+        }).join('')+'</div></div>';
+      }else if(!acct&&!claimed&&embedded){
+        html+='<p class="hint">要使用 Apple 帳號登入，請先在'+(isIOS?' Safari':'瀏覽器')+' 開啟此邀請。</p>';
       }
     }
 
-    var canIcs=!off&&mine&&mine.status==='going'&&w&&w.start&&!invite.isAllDay&&
-      (!invite.timeZone||invite.timeZone===browserTz)&&window.ICS;
+    var canIcs=!off&&mine&&mine.status==='going'&&invite.kind!=='trip'&&invite.isTimeTentative!==true&&w&&
+      (invite.isAllDay||w.start);
+    var calendarHref=calendarUrl+(!invite.timeZone&&browserTz?'?tz='+encodeURIComponent(browserTz):'');
     html+='<div class="actions">'+
-      (canIcs?'<button class="btn" id="btnIcs" type="button">加入行事曆</button>':'')+
+      (canIcs?'<a class="btn" id="btnIcs" href="'+esc(calendarHref)+'" target="_self" referrerpolicy="no-referrer" aria-describedby="calendarHint">'+(isIOS?'加入 iPhone 行事曆':'加入行事曆')+'</a>':'')+
       // 只留一顆：有裝就開 App，沒裝自動帶去 App Store；非 iOS 裝置直接給下載連結；失效的邀請只給下載
       (!off&&isIOS?'<button class="btn quiet" id="btnOpen" type="button">在 Secalender App 開啟</button>'
         :'<a class="btn quiet" href="'+STORE+'">取得 Secalender</a>')+'</div>';
+    if(canIcs){
+      html+='<p class="hint" id="calendarHint" role="status">'+
+        (embedded?'請先在'+(isIOS?' Safari':'瀏覽器')+' 開啟此邀請，再加入行事曆。':
+          '開啟後，請在行事曆畫面確認加入；iPhone 建議使用 Safari。')+
+        '活動備註會附上來源與 Secalender App 下載連結。</p>';
+    }
+    if(!off&&isIOS){
+      var showAppHint=embedded&&(resumeAction==='open'||resumeAction==='download');
+      html+='<p class="hint" id="appOpenHint" role="status"'+(showAppHint?'':' hidden')+'>'+
+        (showAppHint?esc(appActionHint(resumeAction)):'')+'</p>'+
+        '<p class="hint"><a id="btnDownload" href="'+STORE+'">尚未安裝？前往 App Store 下載</a></p>';
+    }
 
     app.innerHTML=html;
 
@@ -214,13 +261,20 @@
       b.addEventListener('click',function(){submit(b.getAttribute('data-s'))});
     });
     var ics=document.getElementById('btnIcs');
-    if(ics)ics.addEventListener('click',function(){
-      window.ICS.downloadEvents(title,[{start:w.start,end:w.end&&w.end>w.start?w.end:null,title:title,
-        loc:invite.location||'',note:'來自 Secalender 活動邀請'}],'secalender-invite.ics');
-      say('已下載，開啟檔案即可加入行事曆');
+    if(ics)ics.addEventListener('click',function(e){
+      if(embedded){
+        e.preventDefault();
+        var hint=document.getElementById('calendarHint');
+        hint.textContent='請點右上角選單，選擇在'+(isIOS?' Safari':'瀏覽器')+' 開啟，再點「加入行事曆」。';
+        say(isIOS?'請使用 Safari 開啟此邀請':'請使用瀏覽器開啟此邀請');
+      }
     });
     var open=document.getElementById('btnOpen');
     if(open)open.addEventListener('click',openApp);
+    var download=document.getElementById('btnDownload');
+    if(download)download.addEventListener('click',function(e){
+      if(embedded){e.preventDefault();rememberAppAction('download')}
+    });
     Array.prototype.forEach.call(app.querySelectorAll('[data-login]'),function(b){
       b.addEventListener('click',function(){signIn(b.getAttribute('data-login'))});
     });
@@ -267,8 +321,9 @@
 
   // 用第二個 Firebase App 先完成登入：確認是「既有帳號」才切換；新帳號立刻刪除，匿名身分與原回覆不受影響
   function signIn(kind){
-    if(signingIn)return;
+    if(signingIn||LOGIN_PROVIDERS.indexOf(kind)===-1)return;
     var provider=kind==='apple'?new firebase.auth.OAuthProvider('apple.com'):new firebase.auth.GoogleAuthProvider();
+    if(kind==='apple'){provider.addScope('email');provider.addScope('name')}
     var app2;
     try{app2=firebase.app('acct')}catch(e){app2=firebase.initializeApp(cfg,'acct')}
     var auth2=app2.auth();

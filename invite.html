@@ -39,8 +39,11 @@
 .mine{margin-top:14px;font-size:.92rem;color:var(--tx2);text-align:center}
 .hint{font-size:.8rem;color:var(--tx3);margin-top:14px;text-align:center}
 .actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:26px}
-.acct{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:16px;font-size:.84rem;color:var(--tx2)}
-.acct .btn.sm{font-size:.84rem;padding:7px 14px}
+.acct{display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:16px;font-size:.84rem;color:var(--tx2)}
+.acct-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:340px}
+.acct .btn.sm{min-width:0;min-height:44px;font-size:.84rem;padding:7px 10px;white-space:nowrap}
+.acct .btn.apple{background:#000;color:#fff;border:1px solid #000}
+.acct .btn.apple:hover{background:#222}
 .wx{display:none;margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#fff7e0;color:#7a5200;font-size:.88rem}
 .wx.on{display:block}
 </style>
@@ -80,8 +83,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="/assets/fb.js?v=2026110202"></script>
-<script src="/assets/ics.js?v=2026110202"></script>
 <script src="/assets/ui.js?v=2026110202"></script>
-<script src="/assets/invite.js?v=2026121703"></script>
+<script src="/assets/invite.js?v=2026121901"></script>
 </body>
 </html>

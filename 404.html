@@ -58,7 +58,12 @@ body{display:flex;align-items:center;justify-content:center;min-height:100vh;pad
   var kind=parts[0]||'', code=parts[1]||'';
   var deep='';
   // 修改内容：活動邀請改由 invite.html 顯示內容並可免安裝回覆（App 已安裝時由 Universal Link 直接開啟）
-  if(kind==='invite'&&/^[A-Za-z0-9_-]{4,64}$/.test(code)){location.replace('/invite.html?code='+encodeURIComponent(code));return;}
+  if(kind==='invite'&&/^[A-Za-z0-9_-]{4,64}$/.test(code)){
+    var action=new URLSearchParams(location.search).get('appAction');
+    var target='/invite.html?code='+encodeURIComponent(code);
+    if(action==='open'||action==='download')target+='&appAction='+action;
+    location.replace(target);return;
+  }
   if(kind==='invite'&&code){deep='secalender://invite/'+encodeURIComponent(code);}
   else if(kind==='friend'&&code){deep='secalender://friend/'+encodeURIComponent(code);
     document.getElementById('ic').textContent='👋';
